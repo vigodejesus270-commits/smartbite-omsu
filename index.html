@@ -105,9 +105,39 @@
                 <div id="aiResult" class="mt-3 text-sm hidden bg-blue-50 p-3 rounded-lg border border-blue-100"></div>
             </section>
 
-            <!-- Menu Grid -->
-            <section id="menuSection">
-                <h2 class="text-lg font-bold mb-3">Today's OMSU Canteen Menu</h2>
+            <!-- Menu Grid with Category Filters & Search Bar -->
+            <section id="menuSection" class="space-y-4">
+                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                    <h2 class="text-lg font-bold">Today's OMSU Canteen Menu</h2>
+                    <input
+                        type="text"
+                        id="menuSearch"
+                        oninput="setMenuSearch(this.value)"
+                        placeholder="Search dish or tag (e.g., adobo, halal, budget)..."
+                        class="border border-slate-300 bg-white rounded-xl px-3.5 py-2 text-sm w-full sm:w-72 focus:outline-none focus:ring-2 focus:ring-blue-900"
+                    >
+                </div>
+
+                <!-- Category Filter Buttons -->
+                <div id="categoryFilters" class="flex flex-wrap gap-2">
+                    <button type="button" data-category="All" onclick="setMenuCategory('All')"
+                        class="cat-btn px-3.5 py-1.5 rounded-full text-xs font-bold bg-blue-900 text-white">
+                        All
+                    </button>
+                    <button type="button" data-category="Rice Meals" onclick="setMenuCategory('Rice Meals')"
+                        class="cat-btn px-3.5 py-1.5 rounded-full text-xs font-semibold bg-white text-slate-700 border border-slate-300 hover:bg-blue-50">
+                        Rice Meals
+                    </button>
+                    <button type="button" data-category="Snacks" onclick="setMenuCategory('Snacks')"
+                        class="cat-btn px-3.5 py-1.5 rounded-full text-xs font-semibold bg-white text-slate-700 border border-slate-300 hover:bg-blue-50">
+                        Snacks
+                    </button>
+                    <button type="button" data-category="Drinks" onclick="setMenuCategory('Drinks')"
+                        class="cat-btn px-3.5 py-1.5 rounded-full text-xs font-semibold bg-white text-slate-700 border border-slate-300 hover:bg-blue-50">
+                        Drinks
+                    </button>
+                </div>
+
                 <div id="menuGrid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4"></div>
             </section>
 

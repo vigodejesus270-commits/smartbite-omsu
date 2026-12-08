@@ -39,6 +39,8 @@ if (!localStorage.getItem("sb_orders")) localStorage.setItem("sb_orders", JSON.s
 let currentUser = JSON.parse(localStorage.getItem("sb_session") || "null");
 let menuCache = [];
 let cart = [];
+let selectedCategory = "All";
+let menuSearchQuery = "";
 
 // PWA Registration
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
@@ -252,17 +254,39 @@ function logout() {
 }
 
 // ==================== WELCOME DASHBOARD & ORDERING LOGIC ====================
-async function renderDashboard() {
-    menuCache = await dbGetMenu();
-    const orders = await dbGetOrders();
+function setMenuCategory(category) {
+    selectedCategory = category;
+    document.querySelectorAll('.cat-btn').forEach(btn => {
+        const isActive = btn.dataset.category === category;
+        btn.className = isActive
+            ? 'cat-btn px-3.5 py-1.5 rounded-full text-xs font-bold bg-blue-900 text-white'
+            : 'cat-btn px-3.5 py-1.5 rounded-full text-xs font-semibold bg-white text-slate-700 border border-slate-300 hover:bg-blue-50';
+    });
+    renderMenuGrid();
+}
 
-    const availableDishes = menuCache.filter(m => m.stock > 0).length;
-    const activeOrdersCount = orders.filter(o => o.status !== 'Completed').length;
+function setMenuSearch(query) {
+    menuSearchQuery = query.trim().toLowerCase();
+    renderMenuGrid();
+}
 
-    document.getElementById('dashAvailableCount').innerText = availableDishes;
-    document.getElementById('dashQueueCount').innerText = activeOrdersCount;
+function renderMenuGrid() {
+    const filtered = menuCache.filter(item => {
+        const matchesCategory = selectedCategory === "All" || item.category === selectedCategory;
+        const matchesQuery = !menuSearchQuery ||
+            item.name.toLowerCase().includes(menuSearchQuery) ||
+            item.dietary_tags.toLowerCase().includes(menuSearchQuery) ||
+            item.category.toLowerCase().includes(menuSearchQuery);
+        return matchesCategory && matchesQuery;
+    });
 
-    document.getElementById('menuGrid').innerHTML = menuCache.map(item => `
+    const grid = document.getElementById('menuGrid');
+    if (filtered.length === 0) {
+        grid.innerHTML = '<p class="text-sm text-slate-500 col-span-full bg-white p-6 rounded-xl border text-center">No dishes match your current filter or search.</p>';
+        return;
+    }
+
+    grid.innerHTML = filtered.map(item => `
         <div class="bg-white p-4 rounded-xl shadow border flex flex-col justify-between">
             <div>
                 <div class="flex justify-between items-start">
@@ -280,7 +304,19 @@ async function renderDashboard() {
             </button>
         </div>
     `).join('');
+}
 
+async function renderDashboard() {
+    menuCache = await dbGetMenu();
+    const orders = await dbGetOrders();
+
+    const availableDishes = menuCache.filter(m => m.stock > 0).length;
+    const activeOrdersCount = orders.filter(o => o.status !== 'Completed').length;
+
+    document.getElementById('dashAvailableCount').innerText = availableDishes;
+    document.getElementById('dashQueueCount').innerText = activeOrdersCount;
+
+    renderMenuGrid();
     renderUserOrders();
 }
 
