@@ -4,7 +4,7 @@
   "start_url": "/",
   "display": "standalone",
   "background_color": "#ffffff",
-  "theme_color": "#15803d",
+  "theme_color": "#1e3a8a",
   "icons": [
     {
       "src": "https://cdn-icons-png.flaticon.com/512/3075/3075977.png",

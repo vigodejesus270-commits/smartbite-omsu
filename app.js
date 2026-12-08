@@ -1,8 +1,8 @@
 // =========================================================================
 // OPTIONAL CLOUD CONFIG (SUPABASE):
 // Paste your Supabase Project URL and Anon Key below to enable multi-device
-// real-time database sync across OMSU students and staff on Vercel.
-// Leave empty to run immediately using built-in browser demo storage!
+// real-time database sync across OMSU users on Vercel.
+// Leave empty to use browser storage for local/single-device testing.
 // =========================================================================
 const SUPABASE_URL = "";
 const SUPABASE_ANON_KEY = "";
@@ -10,13 +10,20 @@ const SUPABASE_ANON_KEY = "";
 const useCloud = SUPABASE_URL.startsWith("http") && SUPABASE_ANON_KEY.length > 10;
 const sb = useCloud ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
 
-// Seed Data for Instant Demo Mode (OMSU - Mamburao Campus)
-const DEFAULT_USERS = [
-    { id: 1, full_name: "Canteen Manager", school_id: "STAFF-001", email: "canteen@omsu.edu.ph", password: "123456", role: "staff" },
-    { id: 2, full_name: "Juan Dela Cruz", school_id: "2024-0123", email: "juan@omsu.edu.ph", password: "123456", role: "student" }
+// Single Default Staff Account (OMSU - Mamburao Campus Canteen)
+// Students, faculty, and teachers create their own accounts via Sign Up.
+const INITIAL_STAFF_ACCOUNT = [
+    {
+        id: 1,
+        full_name: "OMSU Canteen Staff",
+        school_id: "STAFF-001",
+        email: "canteen@omsu.edu.ph",
+        password: "123456",
+        role: "staff"
+    }
 ];
 
-const DEFAULT_MENU = [
+const INITIAL_MENU = [
     { id: 1, name: "Chicken Adobo w/ Rice", price: 65, stock: 25, calories: 520, dietary_tags: "high-protein,budget,halal", category: "Rice Meals" },
     { id: 2, name: "Pork Sisig w/ Egg & Rice", price: 75, stock: 20, calories: 680, dietary_tags: "high-protein,filling", category: "Rice Meals" },
     { id: 3, name: "Ginisang Monggo w/ Rice", price: 45, stock: 30, calories: 380, dietary_tags: "vegetarian,budget,healthy", category: "Rice Meals" },
@@ -25,8 +32,8 @@ const DEFAULT_MENU = [
     { id: 6, name: "Fresh Calamansi Juice", price: 20, stock: 50, calories: 90, dietary_tags: "vegetarian,budget,halal,healthy", category: "Drinks" }
 ];
 
-if (!localStorage.getItem("sb_users")) localStorage.setItem("sb_users", JSON.stringify(DEFAULT_USERS));
-if (!localStorage.getItem("sb_menu")) localStorage.setItem("sb_menu", JSON.stringify(DEFAULT_MENU));
+if (!localStorage.getItem("sb_users")) localStorage.setItem("sb_users", JSON.stringify(INITIAL_STAFF_ACCOUNT));
+if (!localStorage.getItem("sb_menu")) localStorage.setItem("sb_menu", JSON.stringify(INITIAL_MENU));
 if (!localStorage.getItem("sb_orders")) localStorage.setItem("sb_orders", JSON.stringify([]));
 
 let currentUser = JSON.parse(localStorage.getItem("sb_session") || "null");
@@ -139,10 +146,6 @@ async function dbUpdateOrderStatus(id, status) {
 
 // ==================== AUTH & NAVIGATION ====================
 function initApp() {
-    const badge = document.getElementById('dbModeBadge');
-    badge.innerText = useCloud ? "🟢 Cloud Sync" : "🟡 Demo Mode";
-    badge.classList.remove("hidden");
-
     const openAuthBtn = document.getElementById('openAuthBtn');
     const userBadgeGroup = document.getElementById('userBadgeGroup');
     const switchToStaffBtn = document.getElementById('switchToStaffBtn');
@@ -153,7 +156,7 @@ function initApp() {
         userBadgeGroup.classList.add('flex');
         document.getElementById('navUserLabel').innerText = `${currentUser.full_name} (${currentUser.school_id})`;
         document.getElementById('welcomeTitle').innerText = `Welcome back, ${currentUser.full_name}!`;
-        document.getElementById('welcomeSubtitle').innerText = `School ID: ${currentUser.school_id} • Ready to pre-order for your next OMSU - Mamburao break?`;
+        document.getElementById('welcomeSubtitle').innerText = `ID: ${currentUser.school_id} • Pre-order ahead for your next break at OMSU - Mamburao.`;
 
         if (currentUser.role === 'staff') {
             switchToStaffBtn.classList.remove('hidden');
@@ -169,7 +172,7 @@ function initApp() {
         userBadgeGroup.classList.remove('flex');
         switchToStaffBtn.classList.add('hidden');
         document.getElementById('welcomeTitle').innerText = "Skip the Break-Time Queue at OMSU - Mamburao";
-        document.getElementById('welcomeSubtitle').innerText = "Browse today's menu and AI recommendations right away, or log in with your School ID / Email to pre-order.";
+        document.getElementById('welcomeSubtitle').innerText = "Browse today's menu and AI recommendations, or create an account / log in with your School ID or Email to order.";
     }
 
     showView('dashboardView');
@@ -197,8 +200,8 @@ function switchAuthTab(tab) {
     document.getElementById('loginForm').classList.toggle('hidden', !isLogin);
     document.getElementById('signupForm').classList.toggle('hidden', isLogin);
     document.getElementById('authAlert').classList.add('hidden');
-    document.getElementById('tabLogin').className = isLogin ? 'py-3 text-green-700 border-b-2 border-green-700 bg-green-50' : 'py-3 text-gray-500';
-    document.getElementById('tabSignup').className = !isLogin ? 'py-3 text-green-700 border-b-2 border-green-700 bg-green-50' : 'py-3 text-gray-500';
+    document.getElementById('tabLogin').className = isLogin ? 'py-3 text-blue-900 border-b-2 border-blue-900 bg-blue-50' : 'py-3 text-slate-500';
+    document.getElementById('tabSignup').className = !isLogin ? 'py-3 text-blue-900 border-b-2 border-blue-900 bg-blue-50' : 'py-3 text-slate-500';
 }
 
 async function handleLogin(e) {
@@ -248,7 +251,7 @@ function logout() {
     initApp();
 }
 
-// ==================== WELCOME DASHBOARD & STUDENT LOGIC ====================
+// ==================== WELCOME DASHBOARD & ORDERING LOGIC ====================
 async function renderDashboard() {
     menuCache = await dbGetMenu();
     const orders = await dbGetOrders();
@@ -264,21 +267,21 @@ async function renderDashboard() {
             <div>
                 <div class="flex justify-between items-start">
                     <h3 class="font-bold text-base">${item.name}</h3>
-                    <span class="font-bold text-green-700">₱${Number(item.price).toFixed(2)}</span>
+                    <span class="font-bold text-blue-900">₱${Number(item.price).toFixed(2)}</span>
                 </div>
-                <p class="text-xs text-gray-500 mt-1">${item.category} • ${item.calories} kcal</p>
-                <p class="text-xs mt-1 ${item.stock > 5 ? 'text-green-600' : 'text-red-600 font-semibold'}">
+                <p class="text-xs text-slate-500 mt-1">${item.category} • ${item.calories} kcal</p>
+                <p class="text-xs mt-1 ${item.stock > 5 ? 'text-blue-800' : 'text-red-600 font-semibold'}">
                     ${item.stock > 0 ? `Available: ${item.stock} left` : 'Out of Stock'}
                 </p>
             </div>
             <button onclick="addToCart(${item.id})" ${item.stock <= 0 ? 'disabled' : ''}
-                class="mt-3 w-full py-1.5 rounded-lg text-sm font-medium ${item.stock > 0 ? 'bg-green-100 text-green-800 hover:bg-green-200' : 'bg-gray-200 text-gray-400 cursor-not-allowed'}">
+                class="mt-3 w-full py-1.5 rounded-lg text-sm font-medium ${item.stock > 0 ? 'bg-blue-100 text-blue-900 hover:bg-blue-200' : 'bg-slate-200 text-slate-400 cursor-not-allowed'}">
                 + Add to Order
             </button>
         </div>
     `).join('');
 
-    renderStudentOrders();
+    renderUserOrders();
 }
 
 function addToCart(id) {
@@ -326,11 +329,11 @@ function askAI() {
     const box = document.getElementById('aiResult');
     box.classList.remove('hidden');
     if (matches.length > 0) {
-        box.innerHTML = `<p class="font-medium text-green-900 mb-2">Best available picks within ₱${budget}:</p>` +
+        box.innerHTML = `<p class="font-medium text-blue-950 mb-2">Best available picks within ₱${budget}:</p>` +
             matches.slice(0, 3).map(r => `
                 <div class="flex justify-between items-center bg-white p-2 rounded border mb-1">
                     <span><strong>${r.name}</strong> - ₱${r.price} (${r.calories} kcal)</span>
-                    <button onclick="addToCart(${r.id})" class="bg-green-600 text-white px-2 py-1 rounded text-xs">+ Add</button>
+                    <button onclick="addToCart(${r.id})" class="bg-blue-900 text-white px-2 py-1 rounded text-xs">+ Add</button>
                 </div>
             `).join('');
     } else {
@@ -340,8 +343,8 @@ function askAI() {
 
 async function submitOrder() {
     if (!currentUser) {
-        alert("Please log in or sign up with your Email or OMSU School ID to confirm your pre-order.");
-        openAuthModal('login');
+        alert("Please create an account or log in with your School ID / Email to place your pre-order.");
+        openAuthModal('signup');
         return;
     }
     if (cart.length === 0) return alert("Please add at least one item.");
@@ -369,29 +372,29 @@ async function submitOrder() {
     renderDashboard();
 }
 
-async function renderStudentOrders() {
+async function renderUserOrders() {
     const list = document.getElementById('myOrdersList');
     if (!currentUser) {
-        list.innerHTML = '<p class="text-gray-400">Log in with your School ID or Email to view your live order status.</p>';
+        list.innerHTML = '<p class="text-slate-400">Sign up or log in with your ID or Email to track your orders.</p>';
         return;
     }
     const allOrders = await dbGetOrders();
     const myOrders = allOrders.filter(o => o.student_id === currentUser.school_id);
     if (myOrders.length === 0) {
-        list.innerHTML = '<p class="text-gray-400">No pre-orders yet.</p>';
+        list.innerHTML = '<p class="text-slate-400">No pre-orders yet.</p>';
         return;
     }
     list.innerHTML = myOrders.map(o => {
         const items = JSON.parse(o.items_json).map(i => `${i.qty}x ${i.name}`).join(', ');
-        const badgeColor = o.status === 'Ready for Pickup' ? 'bg-green-100 text-green-800' :
-                           o.status === 'Preparing' ? 'bg-blue-100 text-blue-800' : 'bg-yellow-100 text-yellow-800';
+        const badgeColor = o.status === 'Ready for Pickup' ? 'bg-blue-100 text-blue-900' :
+                           o.status === 'Preparing' ? 'bg-indigo-100 text-indigo-900' : 'bg-amber-100 text-amber-900';
         return `
-        <div class="border rounded-lg p-3 bg-gray-50">
+        <div class="border rounded-lg p-3 bg-slate-50">
             <div class="flex justify-between font-semibold">
                 <span>Order #${o.id} (${o.pickup_time})</span>
                 <span class="px-2 py-0.5 rounded text-xs ${badgeColor}">${o.status}</span>
             </div>
-            <p class="text-xs text-gray-600 mt-1">${items} — <strong>₱${Number(o.total_amount).toFixed(2)}</strong></p>
+            <p class="text-xs text-slate-600 mt-1">${items} — <strong>₱${Number(o.total_amount).toFixed(2)}</strong></p>
         </div>`;
     }).join('');
 }
@@ -407,22 +410,22 @@ async function renderStaffDashboard() {
 
     const activeOrders = orders.filter(o => o.status !== 'Completed');
     document.getElementById('orderQueue').innerHTML = activeOrders.length === 0
-        ? '<p class="text-sm text-gray-500">No active pre-orders in queue.</p>'
+        ? '<p class="text-sm text-slate-500">No active pre-orders in queue.</p>'
         : activeOrders.map(o => {
             const items = JSON.parse(o.items_json).map(i => `${i.qty}x ${i.name}`).join(', ');
             return `
-            <div class="border rounded-lg p-3 bg-gray-50 flex flex-col gap-2">
+            <div class="border rounded-lg p-3 bg-slate-50 flex flex-col gap-2">
                 <div class="flex justify-between items-center">
                     <span class="font-bold text-slate-800">Order #${o.id} — ${o.student_name} (${o.student_id})</span>
-                    <span class="text-xs font-semibold px-2 py-0.5 rounded bg-yellow-200 text-yellow-900">${o.pickup_time}</span>
+                    <span class="text-xs font-semibold px-2 py-0.5 rounded bg-amber-200 text-amber-950">${o.pickup_time}</span>
                 </div>
-                <p class="text-sm text-gray-700">${items}</p>
+                <p class="text-sm text-slate-700">${items}</p>
                 <div class="flex justify-between items-center mt-1">
-                    <span class="font-bold text-green-700">₱${Number(o.total_amount).toFixed(2)} • ${o.status}</span>
+                    <span class="font-bold text-blue-900">₱${Number(o.total_amount).toFixed(2)} • ${o.status}</span>
                     <div class="space-x-1">
-                        <button onclick="changeStatus(${o.id}, 'Preparing')" class="bg-blue-500 text-white px-2 py-1 rounded text-xs">Preparing</button>
-                        <button onclick="changeStatus(${o.id}, 'Ready for Pickup')" class="bg-green-600 text-white px-2 py-1 rounded text-xs">Ready</button>
-                        <button onclick="changeStatus(${o.id}, 'Completed')" class="bg-gray-600 text-white px-2 py-1 rounded text-xs">Done</button>
+                        <button onclick="changeStatus(${o.id}, 'Preparing')" class="bg-indigo-600 text-white px-2 py-1 rounded text-xs">Preparing</button>
+                        <button onclick="changeStatus(${o.id}, 'Ready for Pickup')" class="bg-blue-800 text-white px-2 py-1 rounded text-xs">Ready</button>
+                        <button onclick="changeStatus(${o.id}, 'Completed')" class="bg-slate-600 text-white px-2 py-1 rounded text-xs">Done</button>
                     </div>
                 </div>
             </div>`;
@@ -431,13 +434,13 @@ async function renderStaffDashboard() {
     document.getElementById('inventoryTable').innerHTML = menu.map(i => {
         const badge = i.stock <= 5
             ? '<span class="text-xs bg-red-100 text-red-700 px-2 py-0.5 rounded">Low Stock</span>'
-            : '<span class="text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded">Optimal</span>';
+            : '<span class="text-xs bg-blue-100 text-blue-900 px-2 py-0.5 rounded">Optimal</span>';
         return `
         <tr class="border-b">
             <td class="p-2 font-medium">${i.name}</td>
             <td class="p-2 font-bold">${i.stock}</td>
             <td class="p-2">${badge}</td>
-            <td class="p-2"><button onclick="restockItem(${i.id}, ${Number(i.stock) + 10})" class="bg-slate-700 text-white px-2 py-1 rounded text-xs">+10</button></td>
+            <td class="p-2"><button onclick="restockItem(${i.id}, ${Number(i.stock) + 10})" class="bg-blue-900 text-white px-2 py-1 rounded text-xs">+10</button></td>
         </tr>`;
     }).join('');
 }
