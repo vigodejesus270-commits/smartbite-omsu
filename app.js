@@ -4,7 +4,7 @@
 // real-time database sync across OMSU students and staff on Vercel.
 // Leave empty to run immediately using built-in browser demo storage!
 // =========================================================================
-const SUPABASE_URL = ""; 
+const SUPABASE_URL = "";
 const SUPABASE_ANON_KEY = "";
 
 const useCloud = SUPABASE_URL.startsWith("http") && SUPABASE_ANON_KEY.length > 10;
@@ -137,26 +137,59 @@ async function dbUpdateOrderStatus(id, status) {
     localStorage.setItem("sb_orders", JSON.stringify(orders));
 }
 
-// ==================== AUTH & ROUTING ====================
+// ==================== AUTH & NAVIGATION ====================
 function initApp() {
-    document.getElementById('dbModeBadge').innerText = useCloud ? "🟢 Live Cloud Sync Active" : "🟡 Instant Standalone Mode";
-    if (!currentUser) {
-        showView('authView');
-    } else if (currentUser.role === 'staff') {
-        document.getElementById('staffWelcome').innerText = `Logged in as: ${currentUser.full_name} (${currentUser.school_id})`;
-        showView('staffView');
-        renderStaffDashboard();
+    const badge = document.getElementById('dbModeBadge');
+    badge.innerText = useCloud ? "🟢 Cloud Sync" : "🟡 Demo Mode";
+    badge.classList.remove("hidden");
+
+    const openAuthBtn = document.getElementById('openAuthBtn');
+    const userBadgeGroup = document.getElementById('userBadgeGroup');
+    const switchToStaffBtn = document.getElementById('switchToStaffBtn');
+
+    if (currentUser) {
+        openAuthBtn.classList.add('hidden');
+        userBadgeGroup.classList.remove('hidden');
+        userBadgeGroup.classList.add('flex');
+        document.getElementById('navUserLabel').innerText = `${currentUser.full_name} (${currentUser.school_id})`;
+        document.getElementById('welcomeTitle').innerText = `Welcome back, ${currentUser.full_name}!`;
+        document.getElementById('welcomeSubtitle').innerText = `School ID: ${currentUser.school_id} • Ready to pre-order for your next OMSU - Mamburao break?`;
+
+        if (currentUser.role === 'staff') {
+            switchToStaffBtn.classList.remove('hidden');
+            showView('staffView');
+            renderStaffDashboard();
+            return;
+        } else {
+            switchToStaffBtn.classList.add('hidden');
+        }
     } else {
-        document.getElementById('studentWelcome').innerText = `Welcome, ${currentUser.full_name} (${currentUser.school_id})`;
-        showView('studentView');
-        renderStudentDashboard();
+        openAuthBtn.classList.remove('hidden');
+        userBadgeGroup.classList.add('hidden');
+        userBadgeGroup.classList.remove('flex');
+        switchToStaffBtn.classList.add('hidden');
+        document.getElementById('welcomeTitle').innerText = "Skip the Break-Time Queue at OMSU - Mamburao";
+        document.getElementById('welcomeSubtitle').innerText = "Browse today's menu and AI recommendations right away, or log in with your School ID / Email to pre-order.";
     }
+
+    showView('dashboardView');
+    renderDashboard();
 }
 
 function showView(viewId) {
-    ['authView', 'studentView', 'staffView'].forEach(id => {
+    ['dashboardView', 'staffView'].forEach(id => {
         document.getElementById(id).classList.toggle('hidden', id !== viewId);
     });
+}
+
+function openAuthModal(tab = 'login') {
+    switchAuthTab(tab);
+    document.getElementById('authModal').classList.remove('hidden');
+}
+
+function closeAuthModal() {
+    document.getElementById('authModal').classList.add('hidden');
+    document.getElementById('authAlert').classList.add('hidden');
 }
 
 function switchAuthTab(tab) {
@@ -174,7 +207,7 @@ async function handleLogin(e) {
     const passInput = document.getElementById('loginPassword').value;
     const users = await dbGetUsers();
     const found = users.find(u => (u.email.toLowerCase() === idInput.toLowerCase() || u.school_id.toLowerCase() === idInput.toLowerCase()) && u.password === passInput);
-    
+
     if (!found) {
         const alertBox = document.getElementById('authAlert');
         alertBox.innerText = "Invalid Email/School ID or Password.";
@@ -183,6 +216,7 @@ async function handleLogin(e) {
     }
     currentUser = found;
     localStorage.setItem("sb_session", JSON.stringify(found));
+    closeAuthModal();
     initApp();
 }
 
@@ -198,6 +232,7 @@ async function handleSignup(e) {
         });
         currentUser = newUser;
         localStorage.setItem("sb_session", JSON.stringify(newUser));
+        closeAuthModal();
         initApp();
     } catch (err) {
         const alertBox = document.getElementById('authAlert');
@@ -213,9 +248,17 @@ function logout() {
     initApp();
 }
 
-// ==================== STUDENT LOGIC ====================
-async function renderStudentDashboard() {
+// ==================== WELCOME DASHBOARD & STUDENT LOGIC ====================
+async function renderDashboard() {
     menuCache = await dbGetMenu();
+    const orders = await dbGetOrders();
+
+    const availableDishes = menuCache.filter(m => m.stock > 0).length;
+    const activeOrdersCount = orders.filter(o => o.status !== 'Completed').length;
+
+    document.getElementById('dashAvailableCount').innerText = availableDishes;
+    document.getElementById('dashQueueCount').innerText = activeOrdersCount;
+
     document.getElementById('menuGrid').innerHTML = menuCache.map(item => `
         <div class="bg-white p-4 rounded-xl shadow border flex flex-col justify-between">
             <div>
@@ -228,12 +271,13 @@ async function renderStudentDashboard() {
                     ${item.stock > 0 ? `Available: ${item.stock} left` : 'Out of Stock'}
                 </p>
             </div>
-            <button onclick="addToCart(${item.id})" ${item.stock <= 0 ? 'disabled' : ''} 
+            <button onclick="addToCart(${item.id})" ${item.stock <= 0 ? 'disabled' : ''}
                 class="mt-3 w-full py-1.5 rounded-lg text-sm font-medium ${item.stock > 0 ? 'bg-green-100 text-green-800 hover:bg-green-200' : 'bg-gray-200 text-gray-400 cursor-not-allowed'}">
                 + Add to Order
             </button>
         </div>
     `).join('');
+
     renderStudentOrders();
 }
 
@@ -295,7 +339,13 @@ function askAI() {
 }
 
 async function submitOrder() {
+    if (!currentUser) {
+        alert("Please log in or sign up with your Email or OMSU School ID to confirm your pre-order.");
+        openAuthModal('login');
+        return;
+    }
     if (cart.length === 0) return alert("Please add at least one item.");
+
     const pickup_time = document.getElementById('pickupTime').value;
     const total = cart.reduce((sum, i) => sum + i.price * i.qty, 0);
 
@@ -316,13 +366,17 @@ async function submitOrder() {
     alert(`Order #${order.id} placed! Pick up at ${pickup_time}.`);
     cart = [];
     renderCart();
-    renderStudentDashboard();
+    renderDashboard();
 }
 
 async function renderStudentOrders() {
+    const list = document.getElementById('myOrdersList');
+    if (!currentUser) {
+        list.innerHTML = '<p class="text-gray-400">Log in with your School ID or Email to view your live order status.</p>';
+        return;
+    }
     const allOrders = await dbGetOrders();
     const myOrders = allOrders.filter(o => o.student_id === currentUser.school_id);
-    const list = document.getElementById('myOrdersList');
     if (myOrders.length === 0) {
         list.innerHTML = '<p class="text-gray-400">No pre-orders yet.</p>';
         return;
