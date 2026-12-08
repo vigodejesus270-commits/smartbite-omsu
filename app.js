@@ -1,16 +1,4 @@
-// =========================================================================
-// OPTIONAL CLOUD CONFIG (SUPABASE):
-// Paste your Supabase Project URL and Anon Key below to enable multi-device
-// real-time database sync across OMSU users on Vercel.
-// Leave empty to use browser storage for local/single-device testing.
-// =========================================================================
-const SUPABASE_URL = "";
-const SUPABASE_ANON_KEY = "";
-
-const useCloud = SUPABASE_URL.startsWith("http") && SUPABASE_ANON_KEY.length > 10;
-const sb = useCloud ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
-
-// Single Default Staff Account (OMSU - Mamburao Campus Canteen)
+// Default Staff Account (OMSU - Mamburao Campus Canteen)
 // Students, faculty, and teachers create their own accounts via Sign Up.
 const INITIAL_STAFF_ACCOUNT = [
     {
@@ -58,22 +46,13 @@ document.getElementById('installBtn')?.addEventListener('click', async () => {
     }
 });
 
-// ==================== DATA ABSTRACTION LAYER ====================
-async function dbGetUsers() {
-    if (useCloud) {
-        const { data } = await sb.from('users').select('*');
-        return data || [];
-    }
-    return JSON.parse(localStorage.getItem("sb_users"));
+// ==================== STORAGE HELPERS ====================
+function getUsers() {
+    return JSON.parse(localStorage.getItem("sb_users") || "[]");
 }
 
-async function dbCreateUser(user) {
-    if (useCloud) {
-        const { data, error } = await sb.from('users').insert([user]).select().single();
-        if (error) throw new Error(error.message);
-        return data;
-    }
-    const users = await dbGetUsers();
+function createUser(user) {
+    const users = getUsers();
     if (users.some(u => u.email.toLowerCase() === user.email.toLowerCase() || u.school_id.toLowerCase() === user.school_id.toLowerCase())) {
         throw new Error("Email or School ID is already registered.");
     }
@@ -83,67 +62,50 @@ async function dbCreateUser(user) {
     return user;
 }
 
-async function dbGetMenu() {
-    if (useCloud) {
-        const { data } = await sb.from('menu_items').select('*').order('category');
-        return data || [];
-    }
-    return JSON.parse(localStorage.getItem("sb_menu"));
+function getMenu() {
+    return JSON.parse(localStorage.getItem("sb_menu") || "[]");
 }
 
-async function dbUpdateStock(id, newStock) {
-    if (useCloud) {
-        await sb.from('menu_items').update({ stock: newStock }).eq('id', id);
-        return;
-    }
-    const menu = await dbGetMenu();
+function saveMenu(menu) {
+    localStorage.setItem("sb_menu", JSON.stringify(menu));
+}
+
+function updateStock(id, newStock) {
+    const menu = getMenu();
     const item = menu.find(m => m.id == id);
     if (item) item.stock = newStock;
-    localStorage.setItem("sb_menu", JSON.stringify(menu));
+    saveMenu(menu);
 }
 
-async function dbAddMenuItem(item) {
-    if (useCloud) {
-        await sb.from('menu_items').insert([item]);
-        return;
-    }
-    const menu = await dbGetMenu();
+function addMenuItem(item) {
+    const menu = getMenu();
     item.id = Date.now();
     menu.push(item);
-    localStorage.setItem("sb_menu", JSON.stringify(menu));
+    saveMenu(menu);
 }
 
-async function dbGetOrders() {
-    if (useCloud) {
-        const { data } = await sb.from('orders').select('*').order('id', { ascending: false });
-        return data || [];
-    }
-    return JSON.parse(localStorage.getItem("sb_orders"));
+function getOrders() {
+    return JSON.parse(localStorage.getItem("sb_orders") || "[]");
 }
 
-async function dbCreateOrder(order) {
-    if (useCloud) {
-        const { data, error } = await sb.from('orders').insert([order]).select().single();
-        if (error) throw new Error(error.message);
-        return data;
-    }
-    const orders = await dbGetOrders();
+function saveOrders(orders) {
+    localStorage.setItem("sb_orders", JSON.stringify(orders));
+}
+
+function createOrder(order) {
+    const orders = getOrders();
     order.id = orders.length + 101;
     order.created_at = new Date().toISOString();
     orders.unshift(order);
-    localStorage.setItem("sb_orders", JSON.stringify(orders));
+    saveOrders(orders);
     return order;
 }
 
-async function dbUpdateOrderStatus(id, status) {
-    if (useCloud) {
-        await sb.from('orders').update({ status }).eq('id', id);
-        return;
-    }
-    const orders = await dbGetOrders();
+function updateOrderStatus(id, status) {
+    const orders = getOrders();
     const ord = orders.find(o => o.id == id);
     if (ord) ord.status = status;
-    localStorage.setItem("sb_orders", JSON.stringify(orders));
+    saveOrders(orders);
 }
 
 // ==================== AUTH & NAVIGATION ====================
@@ -206,11 +168,11 @@ function switchAuthTab(tab) {
     document.getElementById('tabSignup').className = !isLogin ? 'py-3 text-blue-900 border-b-2 border-blue-900 bg-blue-50' : 'py-3 text-slate-500';
 }
 
-async function handleLogin(e) {
+function handleLogin(e) {
     e.preventDefault();
     const idInput = document.getElementById('loginIdentifier').value.trim();
     const passInput = document.getElementById('loginPassword').value;
-    const users = await dbGetUsers();
+    const users = getUsers();
     const found = users.find(u => (u.email.toLowerCase() === idInput.toLowerCase() || u.school_id.toLowerCase() === idInput.toLowerCase()) && u.password === passInput);
 
     if (!found) {
@@ -225,10 +187,10 @@ async function handleLogin(e) {
     initApp();
 }
 
-async function handleSignup(e) {
+function handleSignup(e) {
     e.preventDefault();
     try {
-        const newUser = await dbCreateUser({
+        const newUser = createUser({
             full_name: document.getElementById('regName').value.trim(),
             school_id: document.getElementById('regSchoolId').value.trim(),
             role: document.getElementById('regRole').value,
@@ -306,9 +268,9 @@ function renderMenuGrid() {
     `).join('');
 }
 
-async function renderDashboard() {
-    menuCache = await dbGetMenu();
-    const orders = await dbGetOrders();
+function renderDashboard() {
+    menuCache = getMenu();
+    const orders = getOrders();
 
     const availableDishes = menuCache.filter(m => m.stock > 0).length;
     const activeOrdersCount = orders.filter(o => o.status !== 'Completed').length;
@@ -377,7 +339,7 @@ function askAI() {
     }
 }
 
-async function submitOrder() {
+function submitOrder() {
     if (!currentUser) {
         alert("Please create an account or log in with your School ID / Email to place your pre-order.");
         openAuthModal('signup');
@@ -390,10 +352,10 @@ async function submitOrder() {
 
     for (const item of cart) {
         const menuItem = menuCache.find(m => m.id == item.id);
-        await dbUpdateStock(item.id, menuItem.stock - item.qty);
+        updateStock(item.id, menuItem.stock - item.qty);
     }
 
-    const order = await dbCreateOrder({
+    const order = createOrder({
         student_name: currentUser.full_name,
         student_id: currentUser.school_id,
         pickup_time,
@@ -408,13 +370,13 @@ async function submitOrder() {
     renderDashboard();
 }
 
-async function renderUserOrders() {
+function renderUserOrders() {
     const list = document.getElementById('myOrdersList');
     if (!currentUser) {
         list.innerHTML = '<p class="text-slate-400">Sign up or log in with your ID or Email to track your orders.</p>';
         return;
     }
-    const allOrders = await dbGetOrders();
+    const allOrders = getOrders();
     const myOrders = allOrders.filter(o => o.student_id === currentUser.school_id);
     if (myOrders.length === 0) {
         list.innerHTML = '<p class="text-slate-400">No pre-orders yet.</p>';
@@ -436,9 +398,9 @@ async function renderUserOrders() {
 }
 
 // ==================== STAFF LOGIC ====================
-async function renderStaffDashboard() {
-    const orders = await dbGetOrders();
-    const menu = await dbGetMenu();
+function renderStaffDashboard() {
+    const orders = getOrders();
+    const menu = getMenu();
 
     document.getElementById('statOrders').innerText = orders.length;
     const revenue = orders.reduce((sum, o) => sum + Number(o.total_amount), 0);
@@ -481,19 +443,19 @@ async function renderStaffDashboard() {
     }).join('');
 }
 
-async function changeStatus(id, status) {
-    await dbUpdateOrderStatus(id, status);
+function changeStatus(id, status) {
+    updateOrderStatus(id, status);
     renderStaffDashboard();
 }
 
-async function restockItem(id, newStock) {
-    await dbUpdateStock(id, newStock);
+function restockItem(id, newStock) {
+    updateStock(id, newStock);
     renderStaffDashboard();
 }
 
-async function addDish(e) {
+function addDish(e) {
     e.preventDefault();
-    await dbAddMenuItem({
+    addMenuItem({
         name: document.getElementById('dishName').value,
         price: Number(document.getElementById('dishPrice').value),
         stock: Number(document.getElementById('dishStock').value),
